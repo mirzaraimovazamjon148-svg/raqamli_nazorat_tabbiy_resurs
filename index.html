@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Eco School IoT Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+body { font-family:'Segoe UI', Arial, sans-serif; background:#eef5f1; margin:0; padding:0;}
+.container { max-width:950px; margin:auto; padding:20px; background:white; margin-top:20px; border-radius:12px; box-shadow:0 0 20px rgba(0,0,0,0.15);}
+h2 { text-transform: uppercase; font-weight:bold; text-align:center; color: #2e7d32; }
+.stat { display:flex; justify-content:space-around; margin-top:20px; }
+.stat div { background:#d0f0c0; padding:20px; border-radius:12px; text-align:center; width:45%; font-weight:bold; font-size:1.2em; }
+.summary { margin-top:25px; padding:15px; background:#f9fbe7; border-radius:12px; text-align:center; font-size:1.1em; }
+.summary p { margin:5px 0; font-weight:500; }
+canvas { margin-top:20px; background:#fff; border-radius:12px; padding:10px; }
+.control { margin-top:25px; background:#fff3e0; padding:20px; border-radius:12px; text-align:center; }
+.control input { width:40%; padding:10px; margin:5px; border-radius:8px; border:1px solid #ccc; font-size:1em; }
+/* 3D tugmalar */
+.control button { 
+  padding:12px 25px; border:none; border-radius:8px; background:#2e7d32; 
+  color:white; cursor:pointer; font-weight:bold; text-transform:uppercase; 
+  font-size:1em; box-shadow: 0 4px #1b5e20; transition: all 0.2s ease; 
+}
+.control button:hover { background:#1b5e20; }
+.control button:active { transform: translateY(4px); box-shadow: 0 0 #1b5e20; }
+
+.chart-container { margin-top:30px; display:flex; flex-direction: column; gap:30px; }
+</style>
+</head>
+<body>
+
+<div class="container">
+<h2>?? MAKTAB RESURSLARINI REAL VAQTDA KUZATISH</h2>
+
+<div class="stat">
+  <div>
+    ELEKTR <br>
+    <span id="electricity">0 kWh</span><br>
+    <small>HISOBLAGICH: <span id="elecCounter">0</span> kWh</small><br>
+    <small>FOYDALANILGAN: <span id="elecUsed">0</span> kWh</small>
+  </div>
+  <div>
+    SUV <br>
+    <span id="water">0 L</span><br>
+    <small>HISOBLAGICH: <span id="waterCounter">0</span> L</small><br>
+    <small>FOYDALANILGAN: <span id="waterUsed">0</span> L</small>
+  </div>
+</div>
+
+<div class="summary">
+  <h3>?? SARF VA XARAJLAR</h3>
+  <p>ELEKTR: <span id="elecCost">0</span> so‘m</p>
+  <p>SUV: <span id="waterCost">0</span> so‘m</p>
+  <p><b>JAMI XARAJAT: <span id="totalCost">0</span> so‘m</b></p>
+</div>
+
+<div class="control">
+<h3><span style="background-color:powderblue;">? BOSHQARUV</span></h3>
+<input type="number" id="electricityInput" placeholder="Elektr hisoblagich (kWh)">
+<input type="number" id="waterInput" placeholder="Suv hisoblagich (L)">
+<button onclick="updateCounters()">YANGILASH</button>
+</div>
+
+<div class="chart-container">
+  <canvas id="dailyChart" height="150"></canvas>
+  <canvas id="monthlyChart" height="150"></canvas>
+</div>
+
+<script>
+// Boshlang'ich resurslar
+let data = { electricity: 1, water: 1 };
+let counters = { electricity: 1, water: 1 };
+const price = { electricity:1800, water:1.2 };
+
+// Kunlik va oylik xarajatlar
+let dailyLabels = [];
+let dailyElec = [], dailyWater = [];
+let monthlyLabels = [];
+let monthlyElec = [], monthlyWater = [];
+let currentDay = 1;
+
+// Kunlik chart
+const dailyCtx = document.getElementById('dailyChart').getContext('2d');
+const dailyChart = new Chart(dailyCtx, {
+    type: 'line',
+    data: { labels:[], datasets:[
+        { label:'ELEKTR (kWh)', data:[], borderColor:'#ff9800', fill:false },
+        { label:'SUV (L)', data:[], borderColor:'#2196f3', fill:false }
+    ]},
+    options:{ responsive:true, animation:{duration:500}, scales:{ y:{ beginAtZero:true } } }
+});
+
+// Oylik chart
+const monthlyCtx = document.getElementById('monthlyChart').getContext('2d');
+const monthlyChart = new Chart(monthlyCtx, {
+    type: 'bar',
+    data: { labels:[], datasets:[
+        { label:'ELEKTR (kWh)', data:[], backgroundColor:'#ff9800' },
+        { label:'SUV (L)', data:[], backgroundColor:'#2196f3' }
+    ]},
+    options:{ responsive:true, animation:{duration:500}, scales:{ y:{ beginAtZero:true } } }
+});
+
+// Update stats va charts
+function updateStats(){
+    document.getElementById('electricity').innerText = data.electricity.toFixed(1)+' kWh';
+    document.getElementById('water').innerText = data.water.toFixed(1)+' L';
+    document.getElementById('elecCounter').innerText = counters.electricity.toFixed(1);
+    document.getElementById('waterCounter').innerText = counters.water.toFixed(1);
+    document.getElementById('elecUsed').innerText = (data.electricity-counters.electricity).toFixed(1);
+    document.getElementById('waterUsed').innerText = (data.water-counters.water).toFixed(1);
+
+    const elecCost = Math.round((data.electricity-counters.electricity)*price.electricity);
+    const waterCost = Math.round((data.water-counters.water)*price.water);
+    const totalCost = elecCost + waterCost;
+
+    document.getElementById('elecCost').innerText = elecCost.toLocaleString();
+    document.getElementById('waterCost').innerText = waterCost.toLocaleString();
+    document.getElementById('totalCost').innerText = totalCost.toLocaleString();
+
+    // Kunlik chart (har 2s da yangi label)
+    const time = new Date().getHours()+':'+new Date().getMinutes();
+    dailyChart.data.labels.push(time);
+    dailyChart.data.datasets[0].data.push(data.electricity-counters.electricity);
+    dailyChart.data.datasets[1].data.push(data.water-counters.water);
+    dailyChart.update();
+
+    // Oylik chart: har kun unique label
+    monthlyLabels.push(currentDay+'-kun');
+    monthlyElec.push(data.electricity-counters.electricity);
+    monthlyWater.push(data.water-counters.water);
+    monthlyChart.data.labels = monthlyLabels;
+    monthlyChart.data.datasets[0].data = monthlyElec;
+    monthlyChart.data.datasets[1].data = monthlyWater;
+    monthlyChart.update();
+
+    currentDay++;
+}
+
+// Simulyatsiya
+function simulateIoT(){
+    data.electricity += Math.random()*1.5; 
+    data.water += Math.random()*3;
+    updateStats();
+}
+
+// Boshqaruv
+function updateCounters(){
+    const elecVal=parseFloat(document.getElementById('electricityInput').value);
+    const waterVal=parseFloat(document.getElementById('waterInput').value);
+    if(!isNaN(elecVal) && elecVal>=0) counters.electricity=elecVal;
+    if(!isNaN(waterVal) && waterVal>=0) counters.water=waterVal;
+    updateStats();
+    alert('? HISOBLAGICHLAR YANGILANDI!');
+}
+
+updateStats();
+simulateIoT();
+setInterval(simulateIoT,2000);
+</script>
+
+</body>
+</html>
